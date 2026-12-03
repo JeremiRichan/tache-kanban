@@ -115,9 +115,12 @@ Tous les scripts se lancent depuis la racine.
 │       │   │   └── ui/            # Avatar, badge, modale, icônes… (présentation pure)
 │       │   ├── lib/               # types alignés sur l'API, client HTTP, constantes
 │       │   └── store/task-store.ts# store Zustand + sélecteurs
+│       ├── vercel.json            # install filtrée pour le monorepo pnpm
 │       └── vitest.config.mts
-├── .github/workflows/ci.yml       # lint + tests + build (service PostgreSQL)
+├── .github/workflows
+│   └── ci.yml                     # lint + tests + build (service PostgreSQL)
 ├── docker-compose.yml             # PostgreSQL 16 local
+├── render.yaml                    # Blueprint Render (API + PostgreSQL)
 ├── package.json                   # scripts racine
 └── pnpm-workspace.yaml            # définition du monorepo pnpm
 ```
@@ -174,11 +177,12 @@ package `packages/shared` si le contrat grossit (voir « plus de temps »).
 | Mise à jour optimiste + rollback                       | tests store move / assign / delete                                            |
 | Types alignés backend/frontend                         | types web + enums Prisma, documentés                                          |
 | Mobile                                                 | grille responsive, modale plein écran en bas sur petit écran                  |
-| ≥ 2 tests front                                        | 13 tests store + 10 tests composants                                          |
+| ≥ 2 tests front                                        | 14 tests store + 10 tests composants                                          |
 | README, `.env.example`, temps, IA                      | sections dédiées ci-dessous                                                   |
 | Git lisible                                            | commits thématiques réguliers                                                 |
 
-**Bonus livrés** : Swagger (`/docs`), CI GitHub Actions, PostgreSQL via Docker Compose,
+**Bonus livrés** : Swagger (`/docs`), CI GitHub Actions, Docker Compose (partiel : il lance
+PostgreSQL, l'API et le front restent lancés par `pnpm dev`),
 healthcheck `/api/health`, seed idempotent. **Bonus non retenus volontairement** : glisser-déposer
 (les flèches couvrent le besoin avec moins de risque), persistance des filtres dans l'URL (le
 store reste la source de vérité), préchargement Server Component (complexité d'hydratation),
@@ -203,12 +207,12 @@ Base URL : `http://localhost:3001/api`
 
 ### Filtres de `GET /tasks`
 
-| Query        | Exemple               | Effet                                                        |
-| ------------ | --------------------- | ------------------------------------------------------------ |
-| `status`     | `?status=IN_PROGRESS` | Filtre par colonne (`TODO`, `IN_PROGRESS`, `DONE`)           |
-| `assigneeId` | `?assigneeId=clx…`    | Tâches assignées à cet utilisateur                           |
-| `unassigned` | `?unassigned=true`    | Tâches non assignées (incompatible avec `assigneeId`)        |
-| `search`     | `?search=api`         | Recherche par titre (insensible à la casse)                  |
+| Query        | Exemple               | Effet                                                 |
+| ------------ | --------------------- | ----------------------------------------------------- |
+| `status`     | `?status=IN_PROGRESS` | Filtre par colonne (`TODO`, `IN_PROGRESS`, `DONE`)    |
+| `assigneeId` | `?assigneeId=clx…`    | Tâches assignées à cet utilisateur                    |
+| `unassigned` | `?unassigned=true`    | Tâches non assignées (incompatible avec `assigneeId`) |
+| `search`     | `?search=api`         | Recherche par titre (insensible à la casse)           |
 
 Les filtres sont combinables : `GET /api/tasks?status=TODO&assigneeId=…&search=doc`.
 
@@ -287,7 +291,7 @@ Task(id, title, description?, status, priority, assigneeId?, createdAt, updatedA
 Un **store unique** (`src/store/task-store.ts`) porte :
 
 - les données serveur : `tasks`, `users` ;
-- l'état client : `filters`, `isLoading`, `isSaving`, `isFormOpen`, `editingTask`, `deleteTarget`,
+- l'état client : `filters`, `isLoading`, `isSaving`, `isFormOpen`, `editingTaskId`, `deleteTargetId`,
   `error`, `formError` ;
 - les actions typées demandées : `fetchTasks`, `addTask`, `updateTask`, `moveTask`, `assignTask`,
   `deleteTask`, plus les actions de confort (`fetchInitialData`, filtres, modales).
@@ -296,7 +300,9 @@ Un **store unique** (`src/store/task-store.ts`) porte :
 `selectFilteredTasks` dérive la liste visible à partir de `tasks + filters`. Les colonnes et
 leurs compteurs sont calculés avec `useMemo` à partir de cette liste filtrée. `useShallow`
 (Zustand v5) est utilisé pour éviter les re-rendus inutiles quand le sélecteur produit un
-nouveau tableau.
+nouveau tableau. Même règle pour les modales : le store garde `editingTaskId` /
+`deleteTargetId`, et `selectEditingTask` / `selectDeleteTarget` relisent la tâche à jour dans
+`tasks` au lieu d'en conserver une copie.
 
 **Optimistic UI** : `moveTask`, `assignTask` et `deleteTask` mettent à jour l'état immédiatement,
 puis remplacent/annulent la modification avec la réponse de l'API. En cas d'échec, la valeur
@@ -309,7 +315,7 @@ couverte par les tests du store (succès + rollback).
 | ---------------- | ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API unitaire     | Jest                     | `pnpm --filter @kanban/api test`     | 19 tests : 13 sur `TasksService` (défauts, assigné inconnu, filtres, 404, désassignation, déplacement, suppression, course P2025) + 6 sur la configuration (PORT, URL PostgreSQL, CORS)           |
 | API e2e          | Jest + Supertest         | `pnpm --filter @kanban/api test:e2e` | 15 scénarios HTTP réels sur un schéma PostgreSQL dédié : users, health, CRUD, validation 400, query params stricts, filtres contradictoires, recherche insensible à la casse, whitelist, 404, 204 |
-| Front store      | Vitest                   | `pnpm --filter @kanban/web test`     | 13 tests : chargement initial, création, mise à jour, sélecteurs, rollback optimiste (move/assign/delete), verrou anti-course, messages d'erreur                                                  |
+| Front store      | Vitest                   | `pnpm --filter @kanban/web test`     | 14 tests : chargement initial, création, mise à jour, sélecteurs, rollback optimiste (move/assign/delete), verrou anti-course, messages d'erreur                                                  |
 | Front composants | Vitest + Testing Library | idem                                 | 10 tests : carte (affichage, flèches, suppression, réassignation), formulaire (validation client, payload, erreur API), board (chargement → vide, erreur avec retry)                              |
 
 ```bash
@@ -339,22 +345,20 @@ données de développement du schéma `public`.
 
 ## Déploiement
 
-Le projet se déploie en trois briques indépendantes (aucun Dockerfile n'est fourni, les
-plateformes ci-dessous buildent directement le monorepo) :
+Le dépôt fournit un chemin de déploiement unique, volontairement court :
 
-1. **Front Next.js** sur Vercel ou Netlify, avec `NEXT_PUBLIC_API_URL` défini **avant le build**
-   (la variable est inlinée par Next.js) ;
-2. **API NestJS** sur Render, Railway ou Fly.io, avec `DATABASE_URL` et `CORS_ORIGIN` pointant vers
-   le domaine du front ;
-3. **PostgreSQL managé** (Neon, Supabase, Render) : appliquer les migrations au déploiement avec
-   `pnpm --filter @kanban/api exec prisma migrate deploy`, puis éventuellement
-   `pnpm --filter @kanban/api db:seed`.
+- **Front sur Vercel** : _Root Directory_ = `apps/web`, et `NEXT_PUBLIC_API_URL` définie
+  **avant le build** (Next.js l'inline dans le bundle). `apps/web/vercel.json` n'installe que
+  les dépendances du front.
+- **API + PostgreSQL sur Render** : créer un _Blueprint_ à partir de `render.yaml`, puis
+  renseigner `CORS_ORIGIN` avec l'URL Vercel (jamais `*` en production). Les migrations sont
+  appliquées au démarrage (`prisma migrate deploy`) et `GET /api/health` sert de healthcheck.
+  Le déploiement automatique attend que la CI soit verte (`autoDeployTrigger: checksPass`).
+- **Seed initial**, une seule fois :
+  `DATABASE_URL="postgresql://…" pnpm --filter @kanban/api db:seed`.
 
-Points d'attention : ne jamais committer les `.env`, restreindre `CORS_ORIGIN` au domaine de
-production, et vérifier que l'API expose bien `/api` et `/docs` derrière le proxy de la
-plateforme. Le endpoint `GET /api/health` sert de healthcheck (Render/Railway, Docker, load
-balancer) et vérifie aussi PostgreSQL. GitHub Actions exécute déjà lint, tests et builds sur
-chaque push.
+Le plan gratuit Render met l'API en veille après inactivité : le premier appel peut prendre
+quelques dizaines de secondes.
 
 ## Choix techniques
 
@@ -409,8 +413,8 @@ chaque push.
 
 ## Usage de l'IA
 
-Conformément au sujet, l'usage d'outils d'IA est **déclaré** : un assistant IA (OpenCode) a été
-utilisé pour accélérer l'écriture du code, la configuration et la documentation. Chaque fichier a
+Conformément au sujet, l'usage d'outils d'IA est **déclaré** : des assistants IA (OpenCode, puis Claude Code pour
+l'audit final) ont été utilisés pour accélérer l'écriture du code, la configuration et la documentation. Chaque fichier a
 été relu, exécuté et validé par les tests présents dans le dépôt. Les choix d'architecture et les
 compromis sont assumés et explicités ci-dessus.
 
