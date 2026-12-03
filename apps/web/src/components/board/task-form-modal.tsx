@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   DEFAULT_TASK_PRIORITY,
   DEFAULT_TASK_STATUS,
@@ -47,26 +47,15 @@ export function TaskFormModal({
   onClose,
   onSubmit,
 }: TaskFormModalProps) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<TaskPriority>(DEFAULT_TASK_PRIORITY);
-  const [status, setStatus] = useState<TaskStatus>(DEFAULT_TASK_STATUS);
-  const [assigneeId, setAssigneeId] = useState('');
+  // Valeurs initiales lues une seule fois au montage. Le parent remonte le
+  // composant via une `key` à chaque ouverture : une mise à jour de la tâche
+  // dans le store n'écrase donc jamais une saisie en cours.
+  const [title, setTitle] = useState(task?.title ?? '');
+  const [description, setDescription] = useState(task?.description ?? '');
+  const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? DEFAULT_TASK_PRIORITY);
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? DEFAULT_TASK_STATUS);
+  const [assigneeId, setAssigneeId] = useState(task?.assignee?.id ?? '');
   const [errors, setErrors] = useState<FormErrors>({});
-
-  // Réinitialise le formulaire à chaque ouverture (création ou modification).
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setTitle(task?.title ?? '');
-    setDescription(task?.description ?? '');
-    setPriority(task?.priority ?? DEFAULT_TASK_PRIORITY);
-    setStatus(task?.status ?? DEFAULT_TASK_STATUS);
-    setAssigneeId(task?.assignee?.id ?? '');
-    setErrors({});
-  }, [open, task]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

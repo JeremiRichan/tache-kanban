@@ -3,7 +3,13 @@
 import { useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { TASK_STATUSES, type CreateTaskInput, type Task, type TaskStatus } from '@/lib/types';
-import { selectFilteredTasks, selectHasActiveFilters, useTaskStore } from '@/store/task-store';
+import {
+  selectDeleteTarget,
+  selectEditingTask,
+  selectFilteredTasks,
+  selectHasActiveFilters,
+  useTaskStore,
+} from '@/store/task-store';
 import { Avatar } from '@/components/ui/avatar';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -26,8 +32,9 @@ export function Board() {
   const error = useTaskStore((state) => state.error);
   const formError = useTaskStore((state) => state.formError);
   const isFormOpen = useTaskStore((state) => state.isFormOpen);
-  const editingTask = useTaskStore((state) => state.editingTask);
-  const deleteTarget = useTaskStore((state) => state.deleteTarget);
+  const editingTaskId = useTaskStore((state) => state.editingTaskId);
+  const editingTask = useTaskStore(selectEditingTask);
+  const deleteTarget = useTaskStore(selectDeleteTarget);
 
   const fetchInitialData = useTaskStore((state) => state.fetchInitialData);
   const addTask = useTaskStore((state) => state.addTask);
@@ -64,7 +71,7 @@ export function Board() {
   }, [filteredTasks]);
 
   const handleSubmit = (input: CreateTaskInput) =>
-    editingTask ? updateTask(editingTask.id, input) : addTask(input);
+    editingTaskId ? updateTask(editingTaskId, input) : addTask(input);
 
   const showSkeleton = !hasLoaded;
   const isRefreshing = isLoading && hasLoaded;
@@ -190,7 +197,9 @@ export function Board() {
         )}
       </div>
 
+      {/* La `key` remonte le formulaire à chaque ouverture : ses champs repartent de la tâche. */}
       <TaskFormModal
+        key={isFormOpen ? (editingTaskId ?? 'new') : 'closed'}
         open={isFormOpen}
         task={editingTask}
         users={users}

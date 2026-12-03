@@ -24,8 +24,9 @@ interface TaskStore {
   error: string | null;
   formError: string | null;
   isFormOpen: boolean;
-  editingTask: Task | null;
-  deleteTarget: Task | null;
+  /** Identifiant seulement : la tâche est relue depuis `tasks` par sélecteur (pas de copie). */
+  editingTaskId: string | null;
+  deleteTargetId: string | null;
 
   // Actions exigées par le sujet
   fetchTasks: () => Promise<void>;
@@ -69,8 +70,8 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   error: null,
   formError: null,
   isFormOpen: false,
-  editingTask: null,
-  deleteTarget: null,
+  editingTaskId: null,
+  deleteTargetId: null,
 
   // Évite le double appel de React Strict Mode (et les doubles clics sur « Réessayer »).
   fetchInitialData: async () => {
@@ -116,7 +117,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
         tasks: [task, ...state.tasks],
         isSaving: false,
         isFormOpen: false,
-        editingTask: null,
+        editingTaskId: null,
       }));
       return true;
     } catch (error) {
@@ -138,7 +139,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
         tasks: state.tasks.map((task) => (task.id === id ? updatedTask : task)),
         isSaving: false,
         isFormOpen: false,
-        editingTask: null,
+        editingTaskId: null,
       }));
       return true;
     } catch (error) {
@@ -235,7 +236,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
 
     set((state) => ({
       tasks: state.tasks.filter((task) => task.id !== id),
-      deleteTarget: null,
+      deleteTargetId: null,
       error: null,
     }));
 
@@ -263,23 +264,23 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   },
 
   openCreateForm: () => {
-    set({ isFormOpen: true, editingTask: null, formError: null });
+    set({ isFormOpen: true, editingTaskId: null, formError: null });
   },
 
   openEditForm: (task) => {
-    set({ isFormOpen: true, editingTask: task, formError: null });
+    set({ isFormOpen: true, editingTaskId: task.id, formError: null });
   },
 
   closeForm: () => {
-    set({ isFormOpen: false, editingTask: null, formError: null, isSaving: false });
+    set({ isFormOpen: false, editingTaskId: null, formError: null, isSaving: false });
   },
 
   requestDelete: (task) => {
-    set({ deleteTarget: task });
+    set({ deleteTargetId: task.id });
   },
 
   cancelDelete: () => {
-    set({ deleteTarget: null });
+    set({ deleteTargetId: null });
   },
 
   clearError: () => {
@@ -314,3 +315,19 @@ export const selectFilteredTasks = (state: TaskStore): Task[] => {
 
 export const selectHasActiveFilters = (state: TaskStore): boolean =>
   state.filters.search.trim().length > 0 || state.filters.assigneeId !== ALL_ASSIGNEES;
+
+function findTaskById(tasks: Task[], id: string | null): Task | null {
+  if (id === null) {
+    return null;
+  }
+
+  return tasks.find((task) => task.id === id) ?? null;
+}
+
+/** Tâche ouverte dans le formulaire, toujours lue dans sa version la plus récente. */
+export const selectEditingTask = (state: TaskStore): Task | null =>
+  findTaskById(state.tasks, state.editingTaskId);
+
+/** Tâche dont la suppression attend une confirmation. */
+export const selectDeleteTarget = (state: TaskStore): Task | null =>
+  findTaskById(state.tasks, state.deleteTargetId);

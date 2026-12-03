@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task, User } from '@/lib/types';
-import { selectFilteredTasks, selectHasActiveFilters, useTaskStore } from './task-store';
+import {
+  selectEditingTask,
+  selectFilteredTasks,
+  selectHasActiveFilters,
+  useTaskStore,
+} from './task-store';
 
 const users: User[] = [
   { id: 'u1', name: 'Alice Martin', email: 'alice@kanban.dev', avatarColor: '#6366f1' },
@@ -122,7 +127,7 @@ describe('useTaskStore', () => {
 
   it('updateTask PATCHes the task and replaces it in the list', async () => {
     const updatedTask: Task = { ...tasks[0], title: 'Titre corrigé', priority: 'LOW' };
-    useTaskStore.setState({ tasks, isFormOpen: true, editingTask: tasks[0] });
+    useTaskStore.setState({ tasks, isFormOpen: true, editingTaskId: 't1' });
     fetchMock.mockResolvedValue(okResponse(updatedTask));
 
     const success = await useTaskStore.getState().updateTask('t1', {
@@ -139,7 +144,7 @@ describe('useTaskStore', () => {
       'Titre corrigé',
     );
     expect(useTaskStore.getState().isFormOpen).toBe(false);
-    expect(useTaskStore.getState().editingTask).toBeNull();
+    expect(useTaskStore.getState().editingTaskId).toBeNull();
   });
 
   it('derives filtered tasks from filters without duplicating the list', () => {
@@ -168,6 +173,17 @@ describe('useTaskStore', () => {
     useTaskStore.getState().setSearch('kanban');
 
     expect(selectHasActiveFilters(useTaskStore.getState())).toBe(true);
+  });
+
+  it('reads the edited task from the list instead of keeping a stale copy', async () => {
+    useTaskStore.setState({ tasks });
+    useTaskStore.getState().openEditForm(tasks[0]);
+    fetchMock.mockResolvedValue(okResponse({ ...tasks[0], status: 'DONE' }));
+
+    await useTaskStore.getState().moveTask('t1', 'DONE');
+
+    expect(useTaskStore.getState().editingTaskId).toBe('t1');
+    expect(selectEditingTask(useTaskStore.getState())?.status).toBe('DONE');
   });
 
   it('moveTask is optimistic and rolls back when the API rejects the update', async () => {
