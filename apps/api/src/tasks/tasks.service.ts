@@ -39,7 +39,9 @@ export class TasksService {
     }
 
     if (query.search) {
-      where.title = { contains: query.search };
+      // PostgreSQL est sensible à la casse par défaut : on conserve la
+      // recherche insensible à la casse attendue par l'interface.
+      where.title = { contains: query.search, mode: 'insensitive' };
     }
 
     return this.prisma.task.findMany({

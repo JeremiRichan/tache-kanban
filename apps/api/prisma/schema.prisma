@@ -1,14 +1,26 @@
-// Schéma Prisma — SQLite (aucune infrastructure, facile à relire).
-// Remarque : SQLite ne gère pas les enums natifs ; `status` et `priority` sont
-// donc des chaînes validées dans la couche applicative avec class-validator.
+// Schéma Prisma — PostgreSQL.
+// Les statuts et priorités sont des enums natifs : PostgreSQL garantit
+// l'intégrité des valeurs, et les DTO réutilisent ces enums via le client Prisma.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
 }
 
 model User {
@@ -23,14 +35,14 @@ model User {
 }
 
 model Task {
-  id          String   @id @default(cuid())
+  id          String       @id @default(cuid())
   title       String
   description String?
-  status      String   @default("TODO")
-  priority    String   @default("MEDIUM")
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
   assigneeId  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   assignee User? @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
 

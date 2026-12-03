@@ -3,7 +3,7 @@ import { validateEnvironment } from './environment.validation';
 describe('validateEnvironment', () => {
   const validEnvironment = {
     PORT: '3001',
-    DATABASE_URL: 'file:./dev.db',
+    DATABASE_URL: 'postgresql://kanban:kanban@localhost:5433/kanban?schema=public',
     CORS_ORIGIN: 'http://localhost:3000',
   };
 
@@ -11,12 +11,16 @@ describe('validateEnvironment', () => {
     const config = validateEnvironment(validEnvironment);
 
     expect(config.PORT).toBe(3001);
-    expect(config.DATABASE_URL).toBe('file:./dev.db');
+    expect(config.DATABASE_URL).toBe(
+      'postgresql://kanban:kanban@localhost:5433/kanban?schema=public',
+    );
     expect(config.CORS_ORIGIN).toBe('http://localhost:3000');
   });
 
   it('defaults PORT and CORS_ORIGIN when they are absent', () => {
-    const config = validateEnvironment({ DATABASE_URL: 'file:./dev.db' });
+    const config = validateEnvironment({
+      DATABASE_URL: 'postgresql://kanban:kanban@localhost:5433/kanban?schema=public',
+    });
 
     expect(config.PORT).toBe(3001);
     expect(config.CORS_ORIGIN).toBe('http://localhost:3000');

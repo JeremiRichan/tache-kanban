@@ -101,7 +101,11 @@ describe('TasksService', () => {
 
       expect(prisma.task.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: TaskStatus.TODO, assigneeId: 'user-1', title: { contains: 'api' } },
+          where: {
+            status: TaskStatus.TODO,
+            assigneeId: 'user-1',
+            title: { contains: 'api', mode: 'insensitive' },
+          },
         }),
       );
     });

@@ -1,19 +1,10 @@
 /**
- * Enums du domaine, partagés entre les DTO et la couche de persistance.
- * SQLite ne possède pas de type enum natif : ces valeurs sont stockées sous
- * forme de chaînes et contrôlées par class-validator aux frontières de l'API.
+ * Enums du domaine, réexportés depuis Prisma : le schéma PostgreSQL est la
+ * source unique de vérité et les DTO réutilisent ces valeurs telles quelles.
  */
-export enum TaskStatus {
-  TODO = 'TODO',
-  IN_PROGRESS = 'IN_PROGRESS',
-  DONE = 'DONE',
-}
+import { TaskPriority, TaskStatus } from '@prisma/client';
 
-export enum TaskPriority {
-  LOW = 'LOW',
-  MEDIUM = 'MEDIUM',
-  HIGH = 'HIGH',
-}
+export { TaskPriority, TaskStatus };
 
 export const TASK_STATUSES = Object.values(TaskStatus);
 export const TASK_PRIORITIES = Object.values(TaskPriority);
