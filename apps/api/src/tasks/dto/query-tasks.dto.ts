@@ -24,7 +24,9 @@ export class QueryTasksDto {
   @IsBoolean({ message: 'unassigned doit être un booléen' })
   unassigned?: boolean;
 
-  @ApiPropertyOptional({ description: 'Recherche insensible à la casse sur le titre.' })
+  @ApiPropertyOptional({
+    description: 'Recherche par titre (casse ignorée sur les caractères ASCII).',
+  })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString({ message: 'la recherche doit être une chaîne de caractères' })

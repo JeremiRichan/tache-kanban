@@ -126,12 +126,12 @@ Base URL : `http://localhost:3001/api`
 
 ### Filtres de `GET /tasks`
 
-| Query        | Exemple               | Effet                                                 |
-| ------------ | --------------------- | ----------------------------------------------------- |
-| `status`     | `?status=IN_PROGRESS` | Filtre par colonne (`TODO`, `IN_PROGRESS`, `DONE`)    |
-| `assigneeId` | `?assigneeId=clx…`    | Tâches assignées à cet utilisateur                    |
-| `unassigned` | `?unassigned=true`    | Tâches non assignées (incompatible avec `assigneeId`) |
-| `search`     | `?search=api`         | Recherche insensible à la casse sur le titre          |
+| Query        | Exemple               | Effet                                                        |
+| ------------ | --------------------- | ------------------------------------------------------------ |
+| `status`     | `?status=IN_PROGRESS` | Filtre par colonne (`TODO`, `IN_PROGRESS`, `DONE`)           |
+| `assigneeId` | `?assigneeId=clx…`    | Tâches assignées à cet utilisateur                           |
+| `unassigned` | `?unassigned=true`    | Tâches non assignées (incompatible avec `assigneeId`)        |
+| `search`     | `?search=api`         | Recherche par titre (casse ignorée sur les caractères ASCII) |
 
 Les filtres sont combinables : `GET /api/tasks?status=TODO&assigneeId=…&search=doc`.
 
