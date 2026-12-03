@@ -84,22 +84,38 @@ export class TasksService {
       await this.assertAssigneeExists(dto.assigneeId);
     }
 
-    return this.prisma.task.update({
-      where: { id },
-      data: {
-        title: dto.title,
-        description: dto.description,
-        status: dto.status,
-        priority: dto.priority,
-        assigneeId: dto.assigneeId,
-      },
-      include: taskInclude,
-    });
+    return this.prisma.task
+      .update({
+        where: { id },
+        data: {
+          title: dto.title,
+          description: dto.description,
+          status: dto.status,
+          priority: dto.priority,
+          assigneeId: dto.assigneeId,
+        },
+        include: taskInclude,
+      })
+      .catch((error: unknown) => {
+        // La tâche peut avoir été supprimée entre la vérification et l'écriture.
+        if (this.isRecordNotFound(error)) {
+          throw new NotFoundException(`Tâche "${id}" introuvable`);
+        }
+
+        throw error;
+      });
   }
 
   async remove(id: string): Promise<void> {
     await this.assertTaskExists(id);
-    await this.prisma.task.delete({ where: { id } });
+
+    await this.prisma.task.delete({ where: { id } }).catch((error: unknown) => {
+      if (this.isRecordNotFound(error)) {
+        throw new NotFoundException(`Tâche "${id}" introuvable`);
+      }
+
+      throw error;
+    });
   }
 
   private async assertTaskExists(id: string): Promise<void> {
@@ -108,6 +124,10 @@ export class TasksService {
     if (!task) {
       throw new NotFoundException(`Tâche "${id}" introuvable`);
     }
+  }
+
+  private isRecordNotFound(error: unknown): boolean {
+    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
   }
 
   private async assertAssigneeExists(assigneeId?: string | null): Promise<void> {

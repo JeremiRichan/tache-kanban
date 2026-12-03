@@ -12,7 +12,9 @@ export function configureApp(app: INestApplication): INestApplication {
       whitelist: true, // supprime les propriétés inconnues au lieu de les enregistrer
       forbidNonWhitelisted: true, // renvoie un 400 lisible si le client envoie des clés inconnues
       transform: true, // instancie les DTO et convertit les paramètres de requête
-      transformOptions: { enableImplicitConversion: true },
+      // Les conversions implicites masquent les valeurs invalides (ex. `unassigned=maybe`).
+      // Les DTO font leurs conversions explicitement avec @Transform.
+      transformOptions: { enableImplicitConversion: false },
     }),
   );
 
@@ -24,7 +26,7 @@ export function configureApp(app: INestApplication): INestApplication {
   app.enableCors({
     // `origin: true` renvoie l'origine de la requête, ce qui correspond à « * » en CORS.
     origin: allowedOrigins.includes('*') ? true : allowedOrigins,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
   return app;

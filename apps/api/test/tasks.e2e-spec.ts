@@ -45,6 +45,19 @@ describe('Kanban API (e2e)', () => {
     );
   });
 
+  it('GET /api/users/:id returns a member or a readable 404', async () => {
+    const response = await request(app.getHttpServer()).get(`/api/users/${aliceId}`).expect(200);
+
+    expect(response.body).toEqual(expect.objectContaining({ id: aliceId, name: 'Alice Martin' }));
+    await request(app.getHttpServer()).get('/api/users/unknown-id').expect(404);
+  });
+
+  it('GET /api/health confirms that PostgreSQL is reachable', async () => {
+    const response = await request(app.getHttpServer()).get('/api/health').expect(200);
+
+    expect(response.body).toEqual({ status: 'ok', database: 'up' });
+  });
+
   it('POST /api/tasks creates a task with sensible defaults (201)', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/tasks')
@@ -118,7 +131,7 @@ describe('Kanban API (e2e)', () => {
     ).toBe(true);
 
     const bySearch = await request(app.getHttpServer())
-      .get('/api/tasks?search=zustand')
+      .get('/api/tasks?search=ZUSTAND')
       .expect(200);
     expect(bySearch.body).toHaveLength(1);
     expect(bySearch.body[0].title).toBe('Intégrer Zustand');
@@ -133,6 +146,12 @@ describe('Kanban API (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/api/tasks?assigneeId=${aliceId}&unassigned=true`)
       .expect(400);
+  });
+
+  it('GET /api/tasks rejects invalid query values with a readable 400', async () => {
+    await request(app.getHttpServer()).get('/api/tasks?unassigned=maybe').expect(400);
+    await request(app.getHttpServer()).get('/api/tasks?status=BLOCKED').expect(400);
+    await request(app.getHttpServer()).get('/api/tasks?assigneeId=').expect(400);
   });
 
   it('GET /api/tasks/:id returns 404 for an unknown id', async () => {

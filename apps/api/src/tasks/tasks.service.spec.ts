@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TaskPriority, TaskStatus } from './domain/task.enums';
 import { TasksService } from './tasks.service';
@@ -157,6 +158,20 @@ describe('TasksService', () => {
         expect.objectContaining({ data: expect.objectContaining({ status: TaskStatus.DONE }) }),
       );
     });
+
+    it('maps a concurrent deletion (P2025) to a 404', async () => {
+      prisma.task.findUnique.mockResolvedValue({ id: 'task-1' });
+      prisma.task.update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Record not found', {
+          code: 'P2025',
+          clientVersion: '6.19.3',
+        }),
+      );
+
+      await expect(service.update('task-1', { title: 'Concurrent' })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   describe('remove', () => {
@@ -174,6 +189,18 @@ describe('TasksService', () => {
       await service.remove('task-1');
 
       expect(prisma.task.delete).toHaveBeenCalledWith({ where: { id: 'task-1' } });
+    });
+
+    it('maps a concurrent deletion (P2025) to a 404', async () => {
+      prisma.task.findUnique.mockResolvedValue({ id: 'task-1' });
+      prisma.task.delete.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Record not found', {
+          code: 'P2025',
+          clientVersion: '6.19.3',
+        }),
+      );
+
+      await expect(service.remove('task-1')).rejects.toThrow(NotFoundException);
     });
   });
 });

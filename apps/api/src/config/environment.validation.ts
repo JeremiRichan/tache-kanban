@@ -11,10 +11,15 @@ export function validateEnvironment(config: Record<string, unknown>): Record<str
     throw new Error(`PORT must be an integer between 1 and 65535 (received "${rawPort}").`);
   }
 
-  const databaseUrl = config.DATABASE_URL;
+  const rawDatabaseUrl = config.DATABASE_URL;
+  const databaseUrl = typeof rawDatabaseUrl === 'string' ? rawDatabaseUrl.trim() : '';
 
-  if (typeof databaseUrl !== 'string' || databaseUrl.trim().length === 0) {
+  if (!databaseUrl) {
     throw new Error('DATABASE_URL is required. Copy apps/api/.env.example to apps/api/.env.');
+  }
+
+  if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) {
+    throw new Error('DATABASE_URL must be a PostgreSQL connection string (postgresql://...).');
   }
 
   const corsOrigin = config.CORS_ORIGIN ?? 'http://localhost:3000';

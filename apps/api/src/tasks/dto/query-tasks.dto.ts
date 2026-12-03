@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { TASK_TITLE_MAX_LENGTH } from '../domain/task.constants';
 import { TaskStatus } from '../domain/task.enums';
 
@@ -13,6 +13,7 @@ export class QueryTasksDto {
   @ApiPropertyOptional({ description: 'Filtre les tâches assignées à cet utilisateur.' })
   @IsOptional()
   @IsString({ message: 'assigneeId doit être une chaîne de caractères' })
+  @IsNotEmpty({ message: 'assigneeId ne peut pas être vide' })
   assigneeId?: string;
 
   @ApiPropertyOptional({
@@ -20,12 +21,24 @@ export class QueryTasksDto {
     description: 'Ne retourne que les tâches non assignées. Incompatible avec assigneeId.',
   })
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean({ message: 'unassigned doit être un booléen' })
+  // Ne convertit que les valeurs explicitement valides ; une valeur arbitraire
+  // reste une chaîne et est rejetée par @IsBoolean (400 lisible).
+  @Transform(({ value }) => {
+    if (value === true || value === 'true') {
+      return true;
+    }
+
+    if (value === false || value === 'false') {
+      return false;
+    }
+
+    return value;
+  })
+  @IsBoolean({ message: 'unassigned doit valoir true ou false' })
   unassigned?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Recherche par titre (casse ignorée sur les caractères ASCII).',
+    description: 'Recherche par titre (insensible à la casse).',
   })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

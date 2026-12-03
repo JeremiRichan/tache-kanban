@@ -35,4 +35,20 @@ describe('validateEnvironment', () => {
   it('rejects a missing DATABASE_URL at startup', () => {
     expect(() => validateEnvironment({ PORT: '3001' })).toThrow(/DATABASE_URL is required/);
   });
+
+  it('rejects a non-PostgreSQL DATABASE_URL at startup', () => {
+    expect(() => validateEnvironment({ DATABASE_URL: 'file:./dev.db' })).toThrow(
+      /must be a PostgreSQL connection string/,
+    );
+  });
+
+  it('trims the database URL and CORS origins', () => {
+    const config = validateEnvironment({
+      DATABASE_URL: '  postgresql://kanban:kanban@localhost:5433/kanban  ',
+      CORS_ORIGIN: ' http://localhost:3000 ',
+    });
+
+    expect(config.DATABASE_URL).toBe('postgresql://kanban:kanban@localhost:5433/kanban');
+    expect(config.CORS_ORIGIN).toBe('http://localhost:3000');
+  });
 });
