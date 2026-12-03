@@ -1,9 +1,27 @@
 import type { CreateTaskInput, Task, UpdateTaskInput, User } from './types';
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+const DEFAULT_API_URL = 'http://localhost:3001/api';
 
-/** Garde l'interface réactive si l'API est injoignable ou trop lente. */
-const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * Accepte l'URL avec ou sans `/api` et sans se soucier du slash final :
+ * `https://kanban-api.onrender.com` et `https://kanban-api.onrender.com/api/`
+ * donnent la même base. Une variable mal recopiée ne casse donc pas la démo.
+ */
+export function resolveApiUrl(rawUrl: string | undefined): string {
+  const baseUrl = (rawUrl?.trim() || DEFAULT_API_URL).replace(/\/+$/, '');
+
+  return baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
+}
+
+const API_URL = resolveApiUrl(process.env.NEXT_PUBLIC_API_URL);
+
+/**
+ * Garde l'interface réactive si l'API ne répond jamais. Le délai est large car
+ * un hébergement gratuit (Render) met l'API en veille : le premier appel la
+ * réveille et peut prendre jusqu'à une minute. Une API arrêtée échoue, elle,
+ * immédiatement (connexion refusée), sans attendre ce délai.
+ */
+const REQUEST_TIMEOUT_MS = 60_000;
 
 class ApiError extends Error {
   constructor(message: string) {
@@ -66,9 +84,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       // Corps d'erreur non JSON (proxy, crash...) : le message de repli est utilisé.
     }
 
-    throw new ApiError(
-      extractMessage(body, `La requête a échoué (HTTP ${response.status}).`),
-    );
+    throw new ApiError(extractMessage(body, `La requête a échoué (HTTP ${response.status}).`));
   }
 
   if (response.status === 204) {

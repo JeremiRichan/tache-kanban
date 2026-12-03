@@ -61,4 +61,24 @@ describe('Board', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('API indisponible');
     expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
   });
+
+  it('explains that the demo server is waking up when loading is slow', async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.getTasks).mockReturnValue(new Promise<Task[]>(() => {}));
+    vi.mocked(api.getUsers).mockReturnValue(new Promise<User[]>(() => {}));
+
+    try {
+      render(<Board />);
+
+      expect(screen.queryByText(/se réveille/)).not.toBeInTheDocument();
+
+      await act(async () => {
+        vi.advanceTimersByTime(4_000);
+      });
+
+      expect(screen.getByText(/se réveille/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

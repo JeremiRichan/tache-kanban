@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { TASK_STATUSES, type CreateTaskInput, type Task, type TaskStatus } from '@/lib/types';
 import {
@@ -18,6 +18,9 @@ import { BoardColumn } from './board-column';
 import { BoardSkeleton } from './board-skeleton';
 import { FiltersBar } from './filters-bar';
 import { TaskFormModal } from './task-form-modal';
+
+/** Au-delà de ce délai, on explique que l'API se réveille (hébergement gratuit). */
+const SLOW_LOADING_DELAY_MS = 4_000;
 
 export function Board() {
   const filteredTasks = useTaskStore(useShallow(selectFilteredTasks));
@@ -52,9 +55,24 @@ export function Board() {
   const cancelDelete = useTaskStore((state) => state.cancelDelete);
   const clearError = useTaskStore((state) => state.clearError);
 
+  const [isSlowLoading, setIsSlowLoading] = useState(false);
+
   useEffect(() => {
     void fetchInitialData();
   }, [fetchInitialData]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+
+    const slowLoadingTimer = setTimeout(() => setIsSlowLoading(true), SLOW_LOADING_DELAY_MS);
+
+    return () => {
+      clearTimeout(slowLoadingTimer);
+      setIsSlowLoading(false);
+    };
+  }, [isLoading]);
 
   const tasksByStatus = useMemo(() => {
     const grouped: Record<TaskStatus, Task[]> = {
@@ -134,7 +152,14 @@ export function Board() {
           onReset={resetFilters}
         />
 
-        {isRefreshing && (
+        {isSlowLoading && (
+          <p role="status" className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
+            Le serveur de démonstration se réveille, le premier chargement peut prendre jusqu’à une
+            minute…
+          </p>
+        )}
+
+        {isRefreshing && !isSlowLoading && (
           <p role="status" className="text-xs text-slate-400">
             Actualisation du tableau…
           </p>
