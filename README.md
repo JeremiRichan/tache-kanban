@@ -1,8 +1,8 @@
 # Mini Kanban — test technique
 
 Tableau de tâches Kanban (À faire / En cours / Terminé) avec une **API NestJS** et une
-**interface Next.js + Zustand**. Monorepo pnpm workspaces, TypeScript strict, SQLite via Prisma,
-tests unitaires + e2e.
+**interface Next.js + Zustand**. Monorepo pnpm workspaces, TypeScript strict, **PostgreSQL** via
+Prisma (enums natifs), tests unitaires + e2e et CI.
 
 ![Stack](https://img.shields.io/badge/NestJS-11-e0234e) ![Stack](https://img.shields.io/badge/Next.js-15-000000) ![Stack](https://img.shields.io/badge/Prisma-6-2d3748) ![Stack](https://img.shields.io/badge/Zustand-5-8b5cf6)
 
@@ -17,6 +17,7 @@ tests unitaires + e2e.
 - [State management (Zustand)](#state-management-zustand)
 - [Tests](#tests)
 - [Variables d'environnement](#variables-denvironnement)
+- [Déploiement](#déploiement)
 - [Choix techniques](#choix-techniques)
 - [Ce que je ferais avec plus de temps](#ce-que-je-ferais-avec-plus-de-temps)
 - [Usage de l'IA](#usage-de-lia)
@@ -26,23 +27,31 @@ tests unitaires + e2e.
 
 ## Démarrage rapide
 
-Prérequis : **Node.js ≥ 20** (testé avec Node 22) et pnpm 9 (activé via corepack).
+Prérequis : **Node.js ≥ 20.12** (testé avec Node 22), pnpm 9 (activé via corepack) et **Docker**
+pour le PostgreSQL local. Un PostgreSQL 16+ déjà installé fonctionne aussi : il suffit d'ajuster
+`DATABASE_URL`.
 
 ```bash
 # 1. Activer pnpm (livré avec Node via corepack) et installer les dépendances
 corepack enable
 pnpm install
 
-# 2. Créer les fichiers d'environnement
+# 2. Démarrer PostgreSQL (port hôte 5433, volume persistant)
+pnpm db:up
+
+# 3. Créer les fichiers d'environnement
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 
-# 3. Créer la base SQLite, appliquer les migrations et insérer les données de démo
+# 4. Appliquer les migrations et insérer les données de démo
 pnpm db:setup
 
-# 4. Lancer l'API (http://localhost:3001) et le front (http://localhost:3000)
+# 5. Lancer l'API (http://localhost:3001) et le front (http://localhost:3000)
 pnpm dev
 ```
+
+Le port **5433** évite un conflit avec un PostgreSQL déjà présent sur le port standard 5432.
+`pnpm db:down` arrête le conteneur ; les données restent dans le volume Docker.
 
 - Interface : <http://localhost:3000>
 - API : <http://localhost:3001/api>
@@ -60,9 +69,11 @@ Tous les scripts se lancent depuis la racine.
 | `pnpm dev`      | Lance l'API et le front en parallèle (watch mode)         |
 | `pnpm dev:api`  | API seule (`node --watch` + `ts-node`, port 3001)         |
 | `pnpm dev:web`  | Front seul (`next dev`, port 3000)                        |
+| `pnpm db:up`    | Démarre PostgreSQL via Docker Compose (port 5433)         |
+| `pnpm db:down`  | Arrête le conteneur PostgreSQL                            |
 | `pnpm db:setup` | `prisma generate` + migrations + seed                     |
 | `pnpm test`     | Tests unitaires API (Jest) **et** front (Vitest)          |
-| `pnpm test:e2e` | Tests e2e de l'API (Jest + Supertest, base SQLite dédiée) |
+| `pnpm test:e2e` | Tests e2e de l'API (Jest + Supertest, schéma dédié)       |
 | `pnpm lint`     | ESLint sur les deux applications                          |
 | `pnpm build`    | Build de production des deux applications                 |
 
@@ -73,8 +84,8 @@ Tous les scripts se lancent depuis la racine.
 ├── apps
 │   ├── api                        # NestJS
 │   │   ├── prisma
-│   │   │   ├── migrations/        # migrations SQL versionnées
-│   │   │   ├── schema.prisma      # modèle User / Task
+│   │   │   ├── migrations/        # migrations SQL versionnées (PostgreSQL)
+│   │   │   ├── schema.prisma      # modèle User / Task + enums
 │   │   │   └── seed.ts            # données de démonstration (idempotent)
 │   │   ├── src
 │   │   │   ├── config/            # validation des variables d'environnement au démarrage
@@ -91,6 +102,7 @@ Tous les scripts se lancent depuis la racine.
 │   │   │   ├── app.module.ts
 │   │   │   ├── app.setup.ts       # ValidationPipe, CORS, prefix /api (partagé avec les tests e2e)
 │   │   │   └── main.ts
+│   │   ├── scripts/run-e2e.mjs    # prépare le schéma de test puis lance Jest
 │   │   └── test/tasks.e2e-spec.ts
 │   └── web                        # Next.js App Router
 │       ├── src
@@ -101,7 +113,8 @@ Tous les scripts se lancent depuis la racine.
 │       │   ├── lib/               # types alignés sur l'API, client HTTP, constantes
 │       │   └── store/task-store.ts# store Zustand + sélecteurs
 │       └── vitest.config.mts
-├── .github/workflows/ci.yml       # lint + tests + build
+├── .github/workflows/ci.yml       # lint + tests + build (service PostgreSQL)
+├── docker-compose.yml             # PostgreSQL 16 local
 ├── package.json                   # scripts racine
 └── pnpm-workspace.yaml            # définition du monorepo pnpm
 ```
@@ -199,9 +212,9 @@ Task(id, title, description?, status, priority, assigneeId?, createdAt, updatedA
 - `assigneeId` est nullable : une tâche peut n'être assignée à personne.
 - `onDelete: SetNull` : supprimer un utilisateur ne casse pas ses tâches (pas d'écran de gestion
   des utilisateurs dans le périmètre, mais la règle évite les orphelins).
-- `status` et `priority` sont des **strings** : SQLite ne supporte pas les enums natifs, la
-  contrainte est donc portée par class-validator (et documentée dans Swagger). Passer à
-  PostgreSQL permettrait des enums Prisma sans changer le code applicatif.
+- `status` et `priority` sont des **enums PostgreSQL natifs** (`TaskStatus`, `TaskPriority`) :
+  la base refuse toute valeur hors contrat, et les DTO réutilisent les enums générés par Prisma
+  (source unique de vérité, documentée dans Swagger).
 - Index sur `status` et `assigneeId` pour les filtres.
 
 ## State management (Zustand)
@@ -230,33 +243,51 @@ couverte par les tests du store (succès + rollback).
 | Suite            | Outil                    | Commande                             | Couverture                                                                                                                                                         |
 | ---------------- | ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | API unitaire     | Jest                     | `pnpm --filter @kanban/api test`     | 15 tests : 11 sur `TasksService` (défauts, assigné inconnu, filtres combinés, 404, désassignation, déplacement, suppression) + 4 sur la validation d'environnement |
-| API e2e          | Jest + Supertest         | `pnpm --filter @kanban/api test:e2e` | 12 scénarios HTTP réels sur une base SQLite dédiée : users, CRUD, validation 400, filtres contradictoires, recherche, whitelist, 404, 204                          |
+| API e2e          | Jest + Supertest         | `pnpm --filter @kanban/api test:e2e` | 12 scénarios HTTP réels sur un schéma PostgreSQL dédié : users, CRUD, validation 400, filtres contradictoires, recherche, whitelist, 404, 204                    |
 | Front store      | Vitest                   | `pnpm --filter @kanban/web test`     | 12 tests : chargement initial, création, mise à jour, sélecteurs, rollback optimiste (move/assign/delete), messages d'erreur                                       |
 | Front composants | Vitest + Testing Library | idem                                 | 8 tests : carte (affichage, flèches, suppression, réassignation) et formulaire (validation client, payload, erreur API)                                            |
 
 ```bash
 pnpm test       # unitaires API + front
-pnpm test:e2e   # e2e API (recrée apps/api/prisma/test.db)
+pnpm test:e2e   # e2e API (recrée le schéma PostgreSQL kanban_test)
 ```
 
-Les tests e2e utilisent une base séparée (`DATABASE_URL=file:./test.db`) recréée à chaque run,
-afin de ne jamais toucher aux données de développement.
+Les tests e2e utilisent un **schéma PostgreSQL séparé** (`?schema=kanban_test`) recréé à chaque
+run par `apps/api/scripts/run-e2e.mjs` (à partir de `DATABASE_URL`), afin de ne jamais toucher aux
+données de développement du schéma `public`.
 
 ## Variables d'environnement
 
 ### `apps/api/.env` (voir `.env.example`)
 
-| Variable       | Défaut                  | Description                                    |
-| -------------- | ----------------------- | ---------------------------------------------- |
-| `PORT`         | `3001`                  | Port HTTP de l'API                             |
-| `DATABASE_URL` | `file:./dev.db`         | Chemin SQLite, relatif à `apps/api/prisma`     |
-| `CORS_ORIGIN`  | `http://localhost:3000` | Origines autorisées, séparées par des virgules |
+| Variable       | Défaut                                                       | Description                                    |
+| -------------- | ------------------------------------------------------------ | ---------------------------------------------- |
+| `PORT`         | `3001`                                                       | Port HTTP de l'API                             |
+| `DATABASE_URL` | `postgresql://kanban:kanban@localhost:5433/kanban?schema=public` | Connexion PostgreSQL (schéma `public`)     |
+| `CORS_ORIGIN`  | `http://localhost:3000`                                      | Origines autorisées, séparées par des virgules |
 
 ### `apps/web/.env.local` (voir `.env.example`)
 
 | Variable              | Défaut                      | Description                                   |
 | --------------------- | --------------------------- | --------------------------------------------- |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001/api` | Base URL de l'API consommée par le navigateur |
+
+## Déploiement
+
+Le projet se déploie en trois briques indépendantes (aucun Dockerfile n'est fourni, les
+plateformes ci-dessous buildent directement le monorepo) :
+
+1. **Front Next.js** sur Vercel ou Netlify, avec `NEXT_PUBLIC_API_URL` défini **avant le build**
+   (la variable est inlinée par Next.js) ;
+2. **API NestJS** sur Render, Railway ou Fly.io, avec `DATABASE_URL` et `CORS_ORIGIN` pointant vers
+   le domaine du front ;
+3. **PostgreSQL managé** (Neon, Supabase, Render) : appliquer les migrations au déploiement avec
+   `pnpm --filter @kanban/api exec prisma migrate deploy`, puis éventuellement
+   `pnpm --filter @kanban/api db:seed`.
+
+Points d'attention : ne jamais committer les `.env`, restreindre `CORS_ORIGIN` au domaine de
+production, et vérifier que l'API expose bien `/api` et `/docs` derrière le proxy de la
+plateforme. GitHub Actions exécute déjà lint, tests et builds sur chaque push.
 
 ## Choix techniques
 
@@ -273,9 +304,10 @@ afin de ne jamais toucher aux données de développement.
 - **Outillage backend minimal** : build avec `tsc`, dev avec `node --watch` + `ts-node`. Le Nest
   CLI n'apporte rien ici (webpack, schematics) et alourdit l'installation ; `tsc` compile bien
   `emitDecoratorMetadata`, donc l'injection de dépendances Nest fonctionne à l'identique.
-- **Prisma + SQLite** : zéro infrastructure pour le correcteur, migrations versionnées, passage
-  trivial à PostgreSQL en changeant le provider. Le seed est idempotent (`upsert`), donc
-  `db:setup` peut être rejoué sans doublons.
+- **Prisma + PostgreSQL** : enums natifs (intégrité au niveau base), migrations versionnées,
+  requêtes typées et recherche `mode: 'insensitive'`. Docker Compose fournit une base locale
+  reproductible sur le port 5433, sans dépendre d'une installation système. Le seed est idempotent
+  (`upsert`), donc `db:setup` peut être rejoué sans doublons.
 - **Zustand** plutôt que Redux/Context : API minimaliste, actions typées, pas de boilerplate,
   et sélecteurs performants. Le store reste la seule source de vérité côté client.
 - **Filtrage côté client** : le board charge une fois les tâches puis filtre en mémoire, ce qui
@@ -285,7 +317,8 @@ afin de ne jamais toucher aux données de développement.
   d'erreur ; c'est le comportement attendu d'un board Kanban.
 - **Tailwind CSS v4** : itération rapide, responsive mobile-first, aucun CSS mort.
 - **Swagger** (`/docs`) : documentation vivante générée depuis les DTO et les décorateurs.
-- **CI GitHub Actions** : lint, tests, build sur chaque push/PR (voir `.github/workflows/ci.yml`).
+- **CI GitHub Actions** : lint, tests et build sur chaque push/PR, avec un service PostgreSQL 16
+  et l'application des migrations (voir `.github/workflows/ci.yml`).
 
 ## Ce que je ferais avec plus de temps
 
@@ -295,7 +328,7 @@ afin de ne jamais toucher aux données de développement.
 3. **Prefetch Server Component** : premier rendu du board sans écran de chargement, hydratation
    du store avec les données initiales.
 4. **Pagination + tri serveur** (`?page`, `?sort=priority`) et virtualisation si le volume grandit.
-5. **Docker Compose** (API + web + PostgreSQL) et déploiement preview.
+5. **Dockerfiles API/web** (images de production) et environnement de preview par pull request.
 6. **Auth légère** et gestion des utilisateurs (hors périmètre du sujet).
 7. Tests e2e front (Playwright) sur le parcours complet création → déplacement → suppression.
 
@@ -308,5 +341,6 @@ compromis sont assumés et explicités ci-dessus.
 
 ## Temps passé
 
-Environ **5 heures** : conception du modèle et des routes (~45 min), API NestJS + Prisma + tests
-(~1 h 45), interface Next.js/Zustand + responsive (~1 h 45), tests front et README (~45 min).
+Environ **5 h 30** : conception du modèle et des routes (~45 min), API NestJS + Prisma/PostgreSQL
++ tests (~2 h), interface Next.js/Zustand + responsive (~1 h 45), tests front et README (~45 min),
++migration PostgreSQL et vérifications (~30 min).
