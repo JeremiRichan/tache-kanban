@@ -5,7 +5,7 @@
   "description": "Mini tableau Kanban — API NestJS + interface Next.js/Zustand",
   "packageManager": "pnpm@9.15.4",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12"
   },
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"pnpm dev:api\" \"pnpm dev:web\"",
@@ -15,6 +15,8 @@
     "test": "pnpm --filter @kanban/api test && pnpm --filter @kanban/web test",
     "test:e2e": "pnpm --filter @kanban/api test:e2e",
     "lint": "pnpm --filter @kanban/api lint && pnpm --filter @kanban/web lint",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
     "db:setup": "pnpm --filter @kanban/api db:setup",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,css}\""
   },

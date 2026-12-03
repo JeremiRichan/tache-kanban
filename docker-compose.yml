@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kanban
+      POSTGRES_PASSWORD: kanban
+      POSTGRES_DB: kanban
+    # Port hôte 5433 pour éviter un conflit avec un PostgreSQL déjà installé.
+    ports:
+      - '5433:5432'
+    volumes:
+      - kanban_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U kanban -d kanban']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  kanban_pgdata:
