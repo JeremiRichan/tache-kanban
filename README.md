@@ -13,6 +13,7 @@ Prisma (enums natifs), tests unitaires + e2e et CI.
 - [Démarrage rapide](#démarrage-rapide)
 - [Scripts](#scripts)
 - [Architecture](#architecture)
+- [Stratégie et conformité](#stratégie-et-conformité)
 - [API REST](#api-rest)
 - [State management (Zustand)](#state-management-zustand)
 - [Tests](#tests)
@@ -56,6 +57,7 @@ Le port **5433** évite un conflit avec un PostgreSQL déjà présent sur le por
 - Interface : <http://localhost:3000>
 - API : <http://localhost:3001/api>
 - Documentation Swagger : <http://localhost:3001/docs>
+- Santé API + PostgreSQL : <http://localhost:3001/api/health>
 
 Le seed crée **4 utilisateurs** (Alice, Bruno, Chloé, David) et **6 tâches** réparties dans les
 trois colonnes afin que le tableau soit immédiatement exploitable.
@@ -64,18 +66,18 @@ trois colonnes afin que le tableau soit immédiatement exploitable.
 
 Tous les scripts se lancent depuis la racine.
 
-| Commande        | Description                                               |
-| --------------- | --------------------------------------------------------- |
-| `pnpm dev`      | Lance l'API et le front en parallèle (watch mode)         |
-| `pnpm dev:api`  | API seule (`node --watch` + `ts-node`, port 3001)         |
-| `pnpm dev:web`  | Front seul (`next dev`, port 3000)                        |
-| `pnpm db:up`    | Démarre PostgreSQL via Docker Compose (port 5433)         |
-| `pnpm db:down`  | Arrête le conteneur PostgreSQL                            |
-| `pnpm db:setup` | `prisma generate` + migrations + seed                     |
-| `pnpm test`     | Tests unitaires API (Jest) **et** front (Vitest)          |
-| `pnpm test:e2e` | Tests e2e de l'API (Jest + Supertest, schéma dédié)       |
-| `pnpm lint`     | ESLint sur les deux applications                          |
-| `pnpm build`    | Build de production des deux applications                 |
+| Commande        | Description                                         |
+| --------------- | --------------------------------------------------- |
+| `pnpm dev`      | Lance l'API et le front en parallèle (watch mode)   |
+| `pnpm dev:api`  | API seule (`node --watch` + `ts-node`, port 3001)   |
+| `pnpm dev:web`  | Front seul (`next dev`, port 3000)                  |
+| `pnpm db:up`    | Démarre PostgreSQL via Docker Compose (port 5433)   |
+| `pnpm db:down`  | Arrête le conteneur PostgreSQL                      |
+| `pnpm db:setup` | `prisma generate` + migrations + seed               |
+| `pnpm test`     | Tests unitaires API (Jest) **et** front (Vitest)    |
+| `pnpm test:e2e` | Tests e2e de l'API (Jest + Supertest, schéma dédié) |
+| `pnpm lint`     | ESLint sur les deux applications                    |
+| `pnpm build`    | Build de production des deux applications           |
 
 ## Architecture
 
@@ -89,6 +91,7 @@ Tous les scripts se lancent depuis la racine.
 │   │   │   └── seed.ts            # données de démonstration (idempotent)
 │   │   ├── src
 │   │   │   ├── config/            # validation des variables d'environnement au démarrage
+│   │   │   ├── health/            # endpoint de santé API + PostgreSQL
 │   │   │   ├── prisma/            # PrismaModule global + PrismaService
 │   │   │   ├── tasks
 │   │   │   │   ├── domain/        # enums + constantes métier (défauts, limites)
@@ -123,6 +126,66 @@ Tous les scripts se lancent depuis la racine.
 contrat API/UI facile à garder aligné. Le découpage `apps/*` laisse la porte ouverte à un
 package `packages/shared` si le contrat grossit (voir « plus de temps »).
 
+## Stratégie et conformité
+
+### Stratégie retenue
+
+- **Le contrat d'API est la référence** : DTO et entités Swagger décrivent les entrées/sorties ;
+  les types de `apps/web/src/lib/types.ts` les reflètent. Le jour où le contrat grossit, un
+  package partagé remplace cette duplication contrôlée.
+- **Backend en couches minces** : controller HTTP → service métier → Prisma. Pas de clean
+  architecture cérémonielle pour un domaine de cette taille : la logique reste testable sans
+  HTTP, et les règles sont regroupées dans `TasksService` et les DTO.
+- **Validation à la frontière + invariants en base** : `class-validator` pour les 400 lisibles,
+  enums PostgreSQL natifs et clé étrangère pour empêcher les valeurs incohérentes, même en cas
+  d'appel direct à la base.
+- **Une seule source de vérité côté client** : Zustand porte les tâches, les utilisateurs, les
+  filtres et l'état des modales. Les listes filtrées sont dérivées par sélecteur, jamais copiées.
+- **Optimistic UI maîtrisée** : déplacement, assignation et suppression sont immédiats, puis
+  confirmés ou annulés (rollback). Un verrou par tâche empêche deux mutations concurrentes de se
+  contredire.
+- **Qualité mesurable** : tests unitaires, e2e HTTP sur un schéma isolé, tests de composants,
+  CI PostgreSQL, migrations versionnées, seed idempotent et healthcheck d'exploitation.
+
+### Matrice de conformité au sujet
+
+| Consigne                                               | Réalisation                                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Stack Next.js App Router, React, TypeScript, Zustand   | `apps/web`, page unique, store Zustand typé                                   |
+| NestJS + TypeScript                                    | `apps/api`, modules `Tasks`, `Users`, `Prisma`, `Health`                      |
+| Base relationnelle via Prisma (PostgreSQL)             | `schema.prisma`, migration, enums natifs                                      |
+| CRUD tâches + changement de statut                     | `GET/POST/PATCH/DELETE /api/tasks`                                            |
+| Utilisateurs en table, liés aux tâches, seedés         | `User` + `Task.assigneeId`, `prisma/seed.ts`                                  |
+| Filtres statut / assigné, recherche titre              | query DTO + service + tests e2e (insensible à la casse)                       |
+| Validation `class-validator` + `ValidationPipe` global | `app.setup.ts`, DTO, messages français, 400 lisibles                          |
+| Codes 201 / 204 / 400 / 404                            | controller + tests e2e                                                        |
+| CORS frontend                                          | origines configurables via `CORS_ORIGIN`                                      |
+| ≥ 3 tests unitaires métier, ≥ 1 e2e                    | 19 tests unitaires API, 15 scénarios e2e                                      |
+| Trois colonnes avec compteurs                          | `BoardColumn`, compteurs dérivés de la liste filtrée                          |
+| Cartes titre / priorité / description / assigné        | `TaskCard`, avatar avec initiales                                             |
+| Formulaire création/édition + validation client        | `TaskFormModal`, limites partagées avec l'API                                 |
+| Changement de statut                                   | flèches ← / →, `moveTask` optimiste                                           |
+| Suppression avec confirmation                          | `ConfirmDialog` + `deleteTask`                                                |
+| Recherche + filtre assigné                             | `FiltersBar`, sélecteur `selectFilteredTasks`                                 |
+| États chargement / erreur / vide                       | skeleton, bandeau avec « Réessayer », vides global, filtré et par colonne     |
+| Zustand : tâches, users, filtres, modale               | store unique `task-store.ts`                                                  |
+| Actions typées demandées                               | `fetchTasks`, `addTask`, `updateTask`, `moveTask`, `assignTask`, `deleteTask` |
+| Tâches filtrées dérivées                               | `selectFilteredTasks`, aucun tableau dupliqué                                 |
+| Mise à jour optimiste + rollback                       | tests store move / assign / delete                                            |
+| Types alignés backend/frontend                         | types web + enums Prisma, documentés                                          |
+| Mobile                                                 | grille responsive, modale plein écran en bas sur petit écran                  |
+| ≥ 2 tests front                                        | 13 tests store + 10 tests composants                                          |
+| README, `.env.example`, temps, IA                      | sections dédiées ci-dessous                                                   |
+| Git lisible                                            | commits thématiques réguliers                                                 |
+
+**Bonus livrés** : Swagger (`/docs`), CI GitHub Actions, PostgreSQL via Docker Compose,
+healthcheck `/api/health`, seed idempotent. **Bonus non retenus volontairement** : glisser-déposer
+(les flèches couvrent le besoin avec moins de risque), persistance des filtres dans l'URL (le
+store reste la source de vérité), préchargement Server Component (complexité d'hydratation),
+Dockerfiles front/API (le compose PostgreSQL et la procédure de déploiement suffisent ici). Ces
+choix privilégient un socle testé et explicable en entretien plutôt qu'une accumulation de
+démos.
+
 ## API REST
 
 Base URL : `http://localhost:3001/api`
@@ -136,6 +199,7 @@ Base URL : `http://localhost:3001/api`
 | `DELETE` | `/tasks/:id` | Supprime une tâche                       | `204`  | `404`        |
 | `GET`    | `/users`     | Liste des utilisateurs                   | `200`  | —            |
 | `GET`    | `/users/:id` | Détail d'un utilisateur                  | `200`  | `404`        |
+| `GET`    | `/health`    | Santé de l'API et de PostgreSQL          | `200`  | `503`        |
 
 ### Filtres de `GET /tasks`
 
@@ -144,7 +208,7 @@ Base URL : `http://localhost:3001/api`
 | `status`     | `?status=IN_PROGRESS` | Filtre par colonne (`TODO`, `IN_PROGRESS`, `DONE`)           |
 | `assigneeId` | `?assigneeId=clx…`    | Tâches assignées à cet utilisateur                           |
 | `unassigned` | `?unassigned=true`    | Tâches non assignées (incompatible avec `assigneeId`)        |
-| `search`     | `?search=api`         | Recherche par titre (casse ignorée sur les caractères ASCII) |
+| `search`     | `?search=api`         | Recherche par titre (insensible à la casse)                  |
 
 Les filtres sont combinables : `GET /api/tasks?status=TODO&assigneeId=…&search=doc`.
 
@@ -187,6 +251,7 @@ Réponse (extrait) :
 - description ≤ 1000 caractères, nullable ;
 - `status` / `priority` limités aux valeurs de l'enum ;
 - `assigneeId` doit référencer un utilisateur existant → sinon `400` « Assigné inconnu » ;
+- query params stricts : `unassigned` n'accepte que `true`/`false`, `assigneeId` vide est refusé ;
 - ressources inexistantes → `404`.
 
 Format d'erreur standard Nest :
@@ -240,12 +305,12 @@ couverte par les tests du store (succès + rollback).
 
 ## Tests
 
-| Suite            | Outil                    | Commande                             | Couverture                                                                                                                                                         |
-| ---------------- | ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| API unitaire     | Jest                     | `pnpm --filter @kanban/api test`     | 15 tests : 11 sur `TasksService` (défauts, assigné inconnu, filtres combinés, 404, désassignation, déplacement, suppression) + 4 sur la validation d'environnement |
-| API e2e          | Jest + Supertest         | `pnpm --filter @kanban/api test:e2e` | 12 scénarios HTTP réels sur un schéma PostgreSQL dédié : users, CRUD, validation 400, filtres contradictoires, recherche, whitelist, 404, 204                    |
-| Front store      | Vitest                   | `pnpm --filter @kanban/web test`     | 12 tests : chargement initial, création, mise à jour, sélecteurs, rollback optimiste (move/assign/delete), messages d'erreur                                       |
-| Front composants | Vitest + Testing Library | idem                                 | 8 tests : carte (affichage, flèches, suppression, réassignation) et formulaire (validation client, payload, erreur API)                                            |
+| Suite            | Outil                    | Commande                             | Couverture                                                                                                                                                                                        |
+| ---------------- | ------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API unitaire     | Jest                     | `pnpm --filter @kanban/api test`     | 19 tests : 13 sur `TasksService` (défauts, assigné inconnu, filtres, 404, désassignation, déplacement, suppression, course P2025) + 6 sur la configuration (PORT, URL PostgreSQL, CORS)           |
+| API e2e          | Jest + Supertest         | `pnpm --filter @kanban/api test:e2e` | 15 scénarios HTTP réels sur un schéma PostgreSQL dédié : users, health, CRUD, validation 400, query params stricts, filtres contradictoires, recherche insensible à la casse, whitelist, 404, 204 |
+| Front store      | Vitest                   | `pnpm --filter @kanban/web test`     | 13 tests : chargement initial, création, mise à jour, sélecteurs, rollback optimiste (move/assign/delete), verrou anti-course, messages d'erreur                                                  |
+| Front composants | Vitest + Testing Library | idem                                 | 10 tests : carte (affichage, flèches, suppression, réassignation), formulaire (validation client, payload, erreur API), board (chargement → vide, erreur avec retry)                              |
 
 ```bash
 pnpm test       # unitaires API + front
@@ -260,11 +325,11 @@ données de développement du schéma `public`.
 
 ### `apps/api/.env` (voir `.env.example`)
 
-| Variable       | Défaut                                                       | Description                                    |
-| -------------- | ------------------------------------------------------------ | ---------------------------------------------- |
-| `PORT`         | `3001`                                                       | Port HTTP de l'API                             |
-| `DATABASE_URL` | `postgresql://kanban:kanban@localhost:5433/kanban?schema=public` | Connexion PostgreSQL (schéma `public`)     |
-| `CORS_ORIGIN`  | `http://localhost:3000`                                      | Origines autorisées, séparées par des virgules |
+| Variable       | Défaut                                                           | Description                                    |
+| -------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
+| `PORT`         | `3001`                                                           | Port HTTP de l'API                             |
+| `DATABASE_URL` | `postgresql://kanban:kanban@localhost:5433/kanban?schema=public` | Connexion PostgreSQL (schéma `public`)         |
+| `CORS_ORIGIN`  | `http://localhost:3000`                                          | Origines autorisées, séparées par des virgules |
 
 ### `apps/web/.env.local` (voir `.env.example`)
 
@@ -287,20 +352,29 @@ plateformes ci-dessous buildent directement le monorepo) :
 
 Points d'attention : ne jamais committer les `.env`, restreindre `CORS_ORIGIN` au domaine de
 production, et vérifier que l'API expose bien `/api` et `/docs` derrière le proxy de la
-plateforme. GitHub Actions exécute déjà lint, tests et builds sur chaque push.
+plateforme. Le endpoint `GET /api/health` sert de healthcheck (Render/Railway, Docker, load
+balancer) et vérifie aussi PostgreSQL. GitHub Actions exécute déjà lint, tests et builds sur
+chaque push.
 
 ## Choix techniques
 
 - **Monorepo pnpm workspaces** : installation et scripts uniques, contrat API/front au même endroit.
   Alternative (deux dossiers indépendants) plus simple mais duplique la configuration.
-- **Architecture Nest « modules classiques »** : `TasksModule`, `UsersModule`, `PrismaModule`.
-  Le controller ne fait que du HTTP, le service porte les règles métier, Prisma est injecté. Pour
-  un domaine de cette taille, une clean architecture (use-cases, ports/adapters) ajouterait des
-  couches sans bénéfice mesurable. La frontière service/controller laisse néanmoins la logique
-  testable sans HTTP.
+- **Architecture Nest « modules classiques »** : `TasksModule`, `UsersModule`, `PrismaModule`,
+  `HealthModule`. Le controller ne fait que du HTTP, le service porte les règles métier, Prisma
+  est injecté. Pour un domaine de cette taille, une clean architecture (use-cases, ports/adapters)
+  ajouterait des couches sans bénéfice mesurable. La frontière service/controller laisse néanmoins
+  la logique testable sans HTTP.
 - **Validation au boundary** avec `class-validator` + DTO : les règles sont déclaratives,
   documentées par Swagger, et le service reste focalisé sur le métier. `whitelist` +
-  `forbidNonWhitelisted` évitent les écritures accidentelles.
+  `forbidNonWhitelisted` évitent les écritures accidentelles ; les conversions de query params
+  sont explicites pour qu'une valeur invalide (`unassigned=maybe`) renvoie un 400 au lieu d'être
+  silencieusement ignorée.
+- **Configuration fail-fast** : `DATABASE_URL` doit être une URL PostgreSQL, `PORT` et
+  `CORS_ORIGIN` sont validés au démarrage. Une mauvaise configuration échoue avant d'accepter du
+  trafic, avec un message actionnable.
+- **Santé observable** : `GET /api/health` vérifie l'API et la connexion PostgreSQL, ce qui donne
+  un healthcheck utilisable par Docker, Render ou un load balancer.
 - **Outillage backend minimal** : build avec `tsc`, dev avec `node --watch` + `ts-node`. Le Nest
   CLI n'apporte rien ici (webpack, schematics) et alourdit l'installation ; `tsc` compile bien
   `emitDecoratorMetadata`, donc l'injection de dépendances Nest fonctionne à l'identique.
@@ -314,7 +388,8 @@ plateforme. GitHub Actions exécute déjà lint, tests et builds sur chaque push
   rend la recherche instantanée et évite des appels réseau à chaque frappe. L'API expose malgré
   tout les mêmes filtres (testés en e2e) pour un usage direct ou une future pagination.
 - **Optimistic UI** : perception de rapidité immédiate, avec rollback explicite et message
-  d'erreur ; c'est le comportement attendu d'un board Kanban.
+  d'erreur ; un verrou par tâche évite qu'un double clic n'envoie deux transitions concurrentes
+  et ne produise un état incohérent.
 - **Tailwind CSS v4** : itération rapide, responsive mobile-first, aucun CSS mort.
 - **Swagger** (`/docs`) : documentation vivante générée depuis les DTO et les décorateurs.
 - **CI GitHub Actions** : lint, tests et build sur chaque push/PR, avec un service PostgreSQL 16
@@ -341,6 +416,7 @@ compromis sont assumés et explicités ci-dessus.
 
 ## Temps passé
 
-Environ **5 h 30** : conception du modèle et des routes (~45 min), API NestJS + Prisma/PostgreSQL
-+ tests (~2 h), interface Next.js/Zustand + responsive (~1 h 45), tests front et README (~45 min),
-+migration PostgreSQL et vérifications (~30 min).
+Environ **6 h** : conception du modèle, des routes et de la stratégie (~45 min), API NestJS +
+Prisma/PostgreSQL + tests (~2 h), interface Next.js/Zustand + responsive (~1 h 45), tests front,
+audit de conformité et README (~1 h), renforcement (validation stricte, healthcheck, verrou
+optimiste) et vérifications (~30 min).
