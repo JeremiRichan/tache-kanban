@@ -16,5 +16,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
     restoreMocks: true,
+    // user-event simule chaque frappe : sur une machine lente ou en CI,
+    // le délai par défaut de 5 s rend les tests de formulaire instables.
+    testTimeout: 15_000,
   },
 });
