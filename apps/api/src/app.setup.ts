@@ -18,10 +18,7 @@ export function configureApp(app: INestApplication): INestApplication {
     }),
   );
 
-  const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const allowedOrigins = parseCorsOrigins(process.env.CORS_ORIGIN);
 
   app.enableCors({
     // `origin: true` renvoie l'origine de la requête, ce qui correspond à « * » en CORS.
@@ -30,4 +27,16 @@ export function configureApp(app: INestApplication): INestApplication {
   });
 
   return app;
+}
+
+/**
+ * Le navigateur envoie l'en-tête Origin sans slash final (`https://app.vercel.app`).
+ * Une valeur copiée depuis la barre d'adresse (`https://app.vercel.app/`) bloquerait
+ * donc toutes les requêtes : on normalise avant de comparer.
+ */
+export function parseCorsOrigins(rawOrigins = 'http://localhost:3000'): string[] {
+  return rawOrigins
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 }
