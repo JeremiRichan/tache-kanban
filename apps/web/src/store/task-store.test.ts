@@ -197,6 +197,35 @@ describe('useTaskStore', () => {
     expect(useTaskStore.getState().error).toBeNull();
   });
 
+  it('ignores a second status change while the first request is in flight', async () => {
+    useTaskStore.setState({ tasks });
+
+    let resolveRequest!: (response: Response) => void;
+    fetchMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    const firstMove = useTaskStore.getState().moveTask('t1', 'IN_PROGRESS');
+    const secondMove = useTaskStore.getState().moveTask('t1', 'DONE');
+
+    // Une seule requête est partie et l'état optimiste reste sur le premier choix.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useTaskStore.getState().tasks.find((task) => task.id === 't1')?.status).toBe(
+      'IN_PROGRESS',
+    );
+    expect(useTaskStore.getState().pendingTaskIds).toEqual(['t1']);
+
+    resolveRequest(okResponse({ ...tasks[0], status: 'IN_PROGRESS' }));
+    await Promise.all([firstMove, secondMove]);
+
+    expect(useTaskStore.getState().pendingTaskIds).toEqual([]);
+    expect(useTaskStore.getState().tasks.find((task) => task.id === 't1')?.status).toBe(
+      'IN_PROGRESS',
+    );
+  });
+
   it('assignTask updates the assignee optimistically and rolls back on failure', async () => {
     useTaskStore.setState({ tasks, users });
     fetchMock.mockResolvedValue(errorResponse(400, 'Assigné inconnu.'));

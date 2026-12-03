@@ -19,6 +19,8 @@ interface TaskStore {
   isLoading: boolean;
   isSaving: boolean;
   hasLoaded: boolean;
+  /** Mutations optimistes en cours, pour éviter qu'un double clic ne crée une course. */
+  pendingTaskIds: string[];
   error: string | null;
   formError: string | null;
   isFormOpen: boolean;
@@ -63,6 +65,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   isLoading: false,
   isSaving: false,
   hasLoaded: false,
+  pendingTaskIds: [],
   error: null,
   formError: null,
   isFormOpen: false,
@@ -148,12 +151,13 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   moveTask: async (id, status) => {
     const previousTask = get().tasks.find((task) => task.id === id);
 
-    if (!previousTask || previousTask.status === status) {
+    if (!previousTask || previousTask.status === status || get().pendingTaskIds.includes(id)) {
       return;
     }
 
     set((state) => ({
       tasks: state.tasks.map((task) => (task.id === id ? { ...task, status } : task)),
+      pendingTaskIds: [...state.pendingTaskIds, id],
       error: null,
     }));
 
@@ -169,6 +173,10 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
         ),
         error: extractErrorMessage(error),
       }));
+    } finally {
+      set((state) => ({
+        pendingTaskIds: state.pendingTaskIds.filter((pendingId) => pendingId !== id),
+      }));
     }
   },
 
@@ -177,7 +185,11 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     const { tasks, users } = get();
     const previousTask = tasks.find((task) => task.id === id);
 
-    if (!previousTask || (previousTask.assignee?.id ?? null) === assigneeId) {
+    if (
+      !previousTask ||
+      (previousTask.assignee?.id ?? null) === assigneeId ||
+      get().pendingTaskIds.includes(id)
+    ) {
       return;
     }
 
@@ -187,6 +199,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       tasks: state.tasks.map((task) =>
         task.id === id ? { ...task, assignee: nextAssignee } : task,
       ),
+      pendingTaskIds: [...state.pendingTaskIds, id],
       error: null,
     }));
 
@@ -201,6 +214,10 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
           task.id === id ? { ...task, assignee: previousTask.assignee } : task,
         ),
         error: extractErrorMessage(error),
+      }));
+    } finally {
+      set((state) => ({
+        pendingTaskIds: state.pendingTaskIds.filter((pendingId) => pendingId !== id),
       }));
     }
   },
