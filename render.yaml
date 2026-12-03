@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: kanban-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: .
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @kanban/api build
+    startCommand: pnpm --filter @kanban/api exec prisma migrate deploy && node apps/api/dist/main.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kanban-db
+          property: connectionString
+      - key: CORS_ORIGIN
+        sync: false
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+
+databases:
+  - name: kanban-db
+    plan: free
+    region: frankfurt
+    databaseName: kanban
+    user: kanban
