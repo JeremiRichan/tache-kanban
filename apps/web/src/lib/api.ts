@@ -6,10 +6,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api')
 const REQUEST_TIMEOUT_MS = 15_000;
 
 class ApiError extends Error {
-  constructor(
-    message: string,
-    public readonly status?: number,
-  ) {
+  constructor(message: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -71,7 +68,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
     throw new ApiError(
       extractMessage(body, `La requête a échoué (HTTP ${response.status}).`),
-      response.status,
     );
   }
 
