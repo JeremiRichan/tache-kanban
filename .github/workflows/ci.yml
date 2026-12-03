@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    name: Lint, tests et build
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: file:./ci.db
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      - name: Générer le client Prisma et appliquer les migrations
+        run: |
+          pnpm --filter @kanban/api prisma:generate
+          pnpm --filter @kanban/api exec prisma migrate deploy
+
+      - name: Build de l'API
+        run: pnpm --filter @kanban/api build
+
+      - name: Lint de l'API
+        run: pnpm --filter @kanban/api lint
+
+      - name: Tests unitaires de l'API
+        run: pnpm --filter @kanban/api test
+
+      - name: Tests e2e de l'API
+        run: pnpm --filter @kanban/api test:e2e
+
+      - name: Lint du front
+        run: pnpm --filter @kanban/web lint
+
+      - name: Tests unitaires du front
+        run: pnpm --filter @kanban/web test
+
+      - name: Build du front
+        run: pnpm --filter @kanban/web build

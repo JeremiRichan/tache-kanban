@@ -1,0 +1,25 @@
+{
+  "name": "kanban-board",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mini tableau Kanban — API NestJS + interface Next.js/Zustand",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:api": "pnpm --filter @kanban/api dev",
+    "dev:web": "pnpm --filter @kanban/web dev",
+    "build": "pnpm --filter @kanban/api build && pnpm --filter @kanban/web build",
+    "test": "pnpm --filter @kanban/api test && pnpm --filter @kanban/web test",
+    "test:e2e": "pnpm --filter @kanban/api test:e2e",
+    "lint": "pnpm --filter @kanban/api lint && pnpm --filter @kanban/web lint",
+    "db:setup": "pnpm --filter @kanban/api db:setup",
+    "format": "prettier --write \"**/*.{ts,tsx,md,json,css}\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "prettier": "^3.4.2"
+  }
+}

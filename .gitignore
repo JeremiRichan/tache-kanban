@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.log
+.env
+.env.local
+.env.*.local
+!.env.example
+*.db
+*.db-journal
+*.tsbuildinfo
+prisma/*.db
+.DS_Store
+.turbo/
+.vercel/
