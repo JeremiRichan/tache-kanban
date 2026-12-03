@@ -4,6 +4,8 @@ Tableau de tâches Kanban (À faire / En cours / Terminé) avec une **API NestJS
 **interface Next.js + Zustand**. Monorepo pnpm workspaces, TypeScript strict, **PostgreSQL** via
 Prisma (enums natifs), tests unitaires + e2e et CI.
 
+<!-- Démo en ligne : ajouter ici l'URL Vercel une fois le déploiement effectué. -->
+
 ![Stack](https://img.shields.io/badge/NestJS-11-e0234e) ![Stack](https://img.shields.io/badge/Next.js-15-000000) ![Stack](https://img.shields.io/badge/Prisma-6-2d3748) ![Stack](https://img.shields.io/badge/Zustand-5-8b5cf6)
 
 ---
@@ -345,20 +347,40 @@ données de développement du schéma `public`.
 
 ## Déploiement
 
-Le dépôt fournit un chemin de déploiement unique, volontairement court :
+Déploiement continu depuis GitHub : chaque push sur `main` lance la CI, puis Vercel (front)
+et Render (API + PostgreSQL) se mettent à jour seuls.
 
-- **Front sur Vercel** : _Root Directory_ = `apps/web`, et `NEXT_PUBLIC_API_URL` définie
-  **avant le build** (Next.js l'inline dans le bundle). `apps/web/vercel.json` n'installe que
-  les dépendances du front.
-- **API + PostgreSQL sur Render** : créer un _Blueprint_ à partir de `render.yaml`, puis
-  renseigner `CORS_ORIGIN` avec l'URL Vercel (jamais `*` en production). Les migrations sont
-  appliquées au démarrage (`prisma migrate deploy`) et `GET /api/health` sert de healthcheck.
-  Le déploiement automatique attend que la CI soit verte (`autoDeployTrigger: checksPass`).
-- **Seed initial**, une seule fois :
-  `DATABASE_URL="postgresql://…" pnpm --filter @kanban/api db:seed`.
+**1. API + base sur Render** (Blueprint `render.yaml`)
 
-Le plan gratuit Render met l'API en veille après inactivité : le premier appel peut prendre
-quelques dizaines de secondes.
+1. Render → **New → Blueprint** → choisir le dépôt GitHub ;
+2. laisser `CORS_ORIGIN` vide pour l'instant et valider : Render crée `kanban-api` et
+   `kanban-db` ;
+3. au démarrage, l'API applique les migrations, lance le **seed idempotent** (les 4
+   utilisateurs existent dès le lancement, les tâches de démo ne sont créées que si la table est
+   vide) puis démarre ;
+4. vérifier `https://<api>.onrender.com/api/health` → `{"status":"ok","database":"up"}`.
+
+**2. Front sur Vercel**
+
+1. Vercel → **Add New → Project** → importer le dépôt, **Root Directory** = `apps/web` ;
+2. ajouter `NEXT_PUBLIC_API_URL` = `https://<api>.onrender.com/api` (le build échoue avec un
+   message explicite si elle manque ; `/api` et le slash final sont tolérés) ;
+3. déployer et noter l'URL de production (`https://<projet>.vercel.app`).
+
+**3. Relier les deux**
+
+Dans Render → `kanban-api` → **Environment**, définir `CORS_ORIGIN` = l'URL Vercel (plusieurs
+origines possibles, séparées par des virgules ; jamais `*` en production), puis enregistrer :
+l'API redémarre.
+
+**Bon à savoir**
+
+- Le plan gratuit Render met l'API en veille après 15 min d'inactivité. Le premier appel la
+  réveille (jusqu'à ~1 min) : l'interface affiche alors « Le serveur de démonstration se
+  réveille… » au lieu d'échouer.
+- La base PostgreSQL gratuite de Render expire au bout de 30 jours : la recréer (ou passer sur
+  un plan payant) pour une démo durable.
+- `autoDeployTrigger: checksPass` : Render ne redéploie l'API que si la CI GitHub est verte.
 
 ## Choix techniques
 

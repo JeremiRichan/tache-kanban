@@ -1,3 +1,5 @@
+# Blueprint Render : API NestJS + PostgreSQL, déployés depuis GitHub.
+# Le front est déployé séparément sur Vercel (voir README).
 services:
   - type: web
     name: kanban-api
@@ -5,9 +7,22 @@ services:
     plan: free
     region: frankfurt
     rootDir: .
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @kanban/api build
-    startCommand: pnpm --filter @kanban/api exec prisma migrate deploy && node apps/api/dist/main.js
+    # `npx pnpm@…` évite de dépendre de corepack ou d'une installation globale.
+    # `--prod=false` garde Prisma CLI et ts-node, utilisés au démarrage.
+    buildCommand: >-
+      npx --yes pnpm@9.15.4 install --frozen-lockfile --prod=false &&
+      npx --yes pnpm@9.15.4 --filter @kanban/api build
+    # PATH : `prisma db seed` lance ts-node, installé dans node_modules/.bin.
+    # Migrations puis seed idempotent (les utilisateurs existent dès le lancement),
+    # puis démarrage de l'API compilée.
+    startCommand: >-
+      cd apps/api &&
+      export PATH="$PWD/node_modules/.bin:$PATH" &&
+      prisma migrate deploy &&
+      prisma db seed &&
+      node dist/main.js
     healthCheckPath: /api/health
+    # Redéploie à chaque push sur main, une fois la CI GitHub verte.
     autoDeployTrigger: checksPass
     envVars:
       - key: NODE_VERSION
@@ -16,6 +31,7 @@ services:
         fromDatabase:
           name: kanban-db
           property: connectionString
+      # URL du front Vercel, à saisir dans le dashboard Render (jamais « * » en production).
       - key: CORS_ORIGIN
         sync: false
     buildFilter:
@@ -24,6 +40,7 @@ services:
         - package.json
         - pnpm-lock.yaml
         - pnpm-workspace.yaml
+        - render.yaml
 
 databases:
   - name: kanban-db
