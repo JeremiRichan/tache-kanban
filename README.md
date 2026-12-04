@@ -4,7 +4,11 @@ Tableau de tâches Kanban (À faire / En cours / Terminé) avec une **API NestJS
 **interface Next.js + Zustand**. Monorepo pnpm workspaces, TypeScript strict, **PostgreSQL** via
 Prisma (enums natifs), tests unitaires + e2e et CI.
 
-<!-- Démo en ligne : ajouter ici l'URL Vercel une fois le déploiement effectué. -->
+**Démo en ligne :** <https://tache-kanban.vercel.app> · API : <https://kanban-api-18c5.onrender.com/api>
+· Swagger : <https://kanban-api-18c5.onrender.com/docs>
+
+> L'API est hébergée sur le plan gratuit de Render : après 15 min d'inactivité, le premier
+> chargement peut prendre jusqu'à une minute le temps qu'elle se réveille.
 
 ![Stack](https://img.shields.io/badge/NestJS-11-e0234e) ![Stack](https://img.shields.io/badge/Next.js-15-000000) ![Stack](https://img.shields.io/badge/Prisma-6-2d3748) ![Stack](https://img.shields.io/badge/Zustand-5-8b5cf6)
 
